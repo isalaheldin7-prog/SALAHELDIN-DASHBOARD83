@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trader Pro AI - Funded Mode</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg: #020617; --card: #0f172a; --accent: #22c55e; --danger: #ef4444;
+            --info: #38bdf8; --buy: #3b82f6; --sell: #f59e0b; --text: #e5e7eb; --muted: #94a3b8; --purple: #a855f7;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Cairo', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
+        
+        .sidebar { position: fixed; left: -260px; top: 0; width: 260px; height: 100%; background: var(--card); transition: 0.3s; z-index: 1001; padding-top: 60px; border-right: 1px solid #334155; }
+        .sidebar.active { left: 0; box-shadow: 5px 0 15px rgba(0,0,0,0.5); }
+        .sidebar a { display: block; padding: 15px 20px; color: var(--text); text-decoration: none; border-bottom: 1px solid #1e293b; cursor: pointer; text-align: right; font-size: 14px; }
+        .sidebar a:hover { background: #1e293b; color: var(--accent); }
+        .header { background: var(--card); padding: 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; position: sticky; top: 0; z-index: 1000; }
+        .menu-btn { font-size: 24px; cursor: pointer; color: var(--info); }
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; z-index: 1000; }
+        .overlay.active { display: block; }
+
+        .main { padding: 15px; max-width: 1100px; margin: auto; }
+        .section { width: 100%; }
+        .hidden { display: none; }
+        .card { background: var(--card); padding: 20px; border-radius: 12px; border: 1px solid #1e293b; margin-bottom: 15px; }
+
+        .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+        .stat-card { background: var(--card); padding: 15px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; border-bottom: 3px solid var(--info); }
+        .stat-card small { color: var(--muted); font-size: 11px; }
+        .stat-card h2 { margin: 5px 0 0; font-size: 18px; color: var(--text); }
+
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        input, select, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: #fff; font-family: 'Cairo'; margin-bottom: 10px; }
+        label { display: block; font-size: 11px; color: var(--info); text-align: right; margin-bottom: 3px; }
+        .btn-save { background: var(--accent); color: #000; font-weight: bold; border: none; padding: 15px; width: 100%; border-radius: 8px; cursor: pointer; }
+        
+        .table-wrap { overflow-x: auto; background: var(--card); border-radius: 12px; border: 1px solid #1e293b; }
+        table { width: 100%; border-collapse: collapse; min-width: 800px; font-size: 11px; }
+        th, td { padding: 12px; border-bottom: 1px solid #1e293b; text-align: center; }
+        th { background: #1e293b; color: var(--info); }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="menu-btn" onclick="toggleSidebar()">☰</div>
+        <div style="font-weight: 700; color: var(--accent);">FUNDED AI PRO</div>
+        <div id="top-bal" style="font-weight: bold; color:var(--info);">0$</div>
+    </div>
+
+    <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+    <nav class="sidebar" id="sidebar">
+        <a onclick="nav('p-dash')">📊 الداشبورد</a>
+        <a onclick="nav('p-charts')">📈 شارت المخاطر</a>
+        <a onclick="nav('p-add')">➕ إضافة صفقة</a>
+        <a onclick="nav('p-log')">📜 السجل</a>
+        <a onclick="nav('p-ai-set')">⚙️ الإعدادات المتقدمة</a>
+        <a onclick="clearData()" style="color:var(--danger); margin-top:30px;">🗑️ مسح البيانات</a>
+    </nav>
+
+<div class="main">
+    
+    <div id="p-dash" class="section">
+        <div class="card" style="border-right: 4px solid var(--purple);">
+            <h4 style="margin:0; color:var(--purple);">🤖 AI Risk Monitor:</h4>
+            <p id="ai-msg" style="font-size:13px; margin-top:8px;">جاري تحليل البيانات...</p>
+        </div>
+        <div class="dash-grid" id="stats-grid"></div>
+    </div>
+
+    <div id="p-charts" class="section hidden">
+        <div class="card">
+            <h4 style="text-align:center; color:var(--info)">تتبع الرصيد والحدود اليومية والكلية</h4>
+            <canvas id="equityChart"></canvas>
+        </div>
+    </div>
+
+    <div id="p-add" class="section hidden">
+        <div class="card">
+            <h3>➕ صفقة جديدة</h3>
+            <div class="form-grid">
+                <div><label>الرمز</label><input type="text" id="in-sym" placeholder="GOLD"></div>
+                <div><label>الربح/الخسارة $</label><input type="number" id="in-pnl"></div>
+                <div style="grid-column: span 2;"><label>التاريخ</label><input type="date" id="in-date"></div>
+                <div><label>الحالة</label><select id="in-stat"><option value="Target">Target ✅</option><option value="Stop Loss">Stop Loss ❌</option></select></div>
+                <div><label>الجلسة</label><select id="in-sess"><option>نيويورك</option><option>لندن</option><option>آسيا</option></select></div>
+            </div>
+            <button class="btn-save" onclick="saveTrade()">حفظ الصفقة 💾</button>
+        </div>
+    </div>
+
+    <div id="p-log" class="section hidden">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>الرمز</th><th>PnL</th><th>الحالة</th><th>حذف</th></tr></thead>
+                <tbody id="log-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="p-ai-set" class="section hidden">
+        <div class="card">
+            <h3>⚙️ إعدادات الحساب الممول</h3>
+            <label>رأس المال (Starting Capital)</label><input type="number" id="set-cap">
+            <label>هدف الربح (Target $)</label><input type="number" id="set-goal">
+            <label>Daily Drawdown ($ مبلغ الخسارة اليومي المسموح)</label><input type="number" id="set-max-loss">
+            <label>Max Mix Drawdown ($ أقل رصيد مسموح للحساب)</label><input type="number" id="set-mix-dd">
+            <button class="btn-save" onclick="saveAISettings()">تطبيق وحفظ 💾</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let trades = JSON.parse(localStorage.getItem("funded_ai_db")) || [];
+    let aiSettings = JSON.parse(localStorage.getItem("funded_ai_settings")) || { cap: 10000, goal: 10800, mixDD: 9200, maxLoss: 500 };
+    let chart;
+
+    function nav(id) {
+        document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+        document.getElementById(id).classList.remove('hidden');
+        updateUI();
+        if(document.getElementById('sidebar').classList.contains('active')) toggleSidebar();
+    }
+
+    function toggleSidebar() {
+        document.getElementById('sidebar').classList.toggle('active');
+        document.getElementById('overlay').classList.toggle('active');
+    }
+
+    function saveAISettings() {
+        aiSettings = {
+            cap: parseFloat(document.getElementById('set-cap').value),
+            goal: parseFloat(document.getElementById('set-goal').value),
+            mixDD: parseFloat(document.getElementById('set-mix-dd').value),
+            maxLoss: parseFloat(document.getElementById('set-max-loss').value)
+        };
+        localStorage.setItem("funded_ai_settings", JSON.stringify(aiSettings));
+        alert("تم تحديث القواعد!");
+        updateUI();
+    }
+
+    function saveTrade() {
+        let pnl = parseFloat(document.getElementById('in-pnl').value) || 0;
+        if(document.getElementById('in-stat').value === "Stop Loss" && pnl > 0) pnl = -pnl;
+        trades.push({ id: Date.now(), sym: document.getElementById('in-sym').value, pnl, date: document.getElementById('in-date').value, stat: document.getElementById('in-stat').value });
+        localStorage.setItem("funded_ai_db", JSON.stringify(trades));
+        nav('p-dash');
+    }
+
+    function updateUI() {
+        let currentBal = aiSettings.cap;
+        let todayStr = new Date().toISOString().split('T')[0];
+        let pnlToday = 0;
+        let logH = "";
+        
+        // حساب رصيد بداية اليوم الحالي
+        let startOfDayBal = aiSettings.cap;
+        trades.sort((a,b)=> new Date(a.date)-new Date(b.date)).forEach(t => {
+            if(t.date < todayStr) startOfDayBal += t.pnl;
+            if(t.date === todayStr) pnlToday += t.pnl;
+            currentBal += t.pnl;
+            logH = `<tr><td>${t.date}</td><td>${t.sym}</td><td style="color:${t.pnl>=0?'var(--accent)':'var(--danger)'}">${t.pnl}$</td><td>${t.stat}</td><td><button onclick="delT(${t.id})">❌</button></td></tr>` + logH;
+        });
+
+        document.getElementById('top-bal').innerText = currentBal.toFixed(2) + "$";
+        document.getElementById('log-body').innerHTML = logH;
+
+        const stats = [
+            ["الرصيد الحالي", currentBal.toFixed(1)+"$"],
+            ["خسارة اليوم", pnlToday.toFixed(1)+"$"],
+            ["متبقي لليوم", (aiSettings.maxLoss + pnlToday).toFixed(1)+"$"],
+            ["متبقي للتارغيت", (aiSettings.goal - currentBal).toFixed(1)+"$"]
+        ];
+        
+        let gridH = "";
+        stats.forEach(st => gridH += `<div class="stat-card"><small>${st[0]}</small><h2>${st[1]}</h2></div>`);
+        document.getElementById('stats-grid').innerHTML = gridH;
+
+        // AI Warning Logic
+        let aiMsg = document.getElementById('ai-msg');
+        let dailyLimit = startOfDayBal - aiSettings.maxLoss;
+        if(currentBal <= dailyLimit) {
+            aiMsg.innerHTML = `<b style="color:var(--danger)">🚨 توقف! لقد ضربت حد الخسارة اليومي (Daily Drawdown).</b>`;
+        } else if (currentBal <= dailyLimit + (aiSettings.maxLoss * 0.2)) {
+            aiMsg.innerHTML = `<b style="color:var(--sell)">⚠️ تحذير: أنت على وشك خسارة حد اليوم. باقِ لك ${(currentBal - dailyLimit).toFixed(1)}$</b>`;
+        } else {
+            aiMsg.innerText = "💡 وضعك آمن. حافظ على استراتيجيتك وراقب خطوط الشارت.";
+        }
+
+        renderCharts(startOfDayBal);
+    }
+
+    function renderCharts(startOfDayBal) {
+        if(chart) chart.destroy();
+        let pts = [aiSettings.cap], cur = aiSettings.cap;
+        trades.sort((a,b)=> new Date(a.date)-new Date(b.date)).forEach(t=>{cur+=t.pnl; pts.push(cur)});
+        
+        chart = new Chart(document.getElementById('equityChart'), {
+            type:'line',
+            data:{
+                labels: pts.map((_,i)=>i),
+                datasets:[
+                    {label:'Equity', data:pts, borderColor:'#38bdf8', borderWidth:3, tension:0.2},
+                    {label:'Target', data:new Array(pts.length).fill(aiSettings.goal), borderColor:'#22c55e', borderDash:[5,5], pointRadius:0},
+                    {label:'Max Mix DD', data:new Array(pts.length).fill(aiSettings.mixDD), borderColor:'#ef4444', borderDash:[2,2], pointRadius:0},
+                    {label:'Daily Limit', data:new Array(pts.length).fill(startOfDayBal - aiSettings.maxLoss), borderColor:'#f59e0b', borderDash:[3,3], pointRadius:0}
+                ]
+            },
+            options: { plugins: { legend: { labels: { color: '#fff' } } } }
+        });
+    }
+
+    function delT(id) { trades=trades.filter(t=>t.id!==id); localStorage.setItem("funded_ai_db", JSON.stringify(trades)); updateUI(); }
+    function clearData() { if(confirm("مسح؟")) { localStorage.clear(); location.reload(); } }
+
+    document.getElementById('set-cap').value = aiSettings.cap;
+    document.getElementById('set-goal').value = aiSettings.goal;
+    document.getElementById('set-mix-dd').value = aiSettings.mixDD;
+    document.getElementById('set-max-loss').value = aiSettings.maxLoss;
+    updateUI();
+</script>
+</body>
+</html>
